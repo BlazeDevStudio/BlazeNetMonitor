@@ -296,6 +296,10 @@ Check(!AppUsageRanking.HasSupportedSchema("App Name,Bytes Sent,Bytes Received"),
     "non-hourly aggregate rejected");
 Check(AppUsageRanking.TopFive("Timestamp,App Name,Bytes Sent,Bytes Received\\n2026-10-27T04:40:00+08:00,chrome.exe,1 MB,20".Replace("\\n", "\n"), boot, checkedAt).Count == 0,
     "unknown byte units not guessed");
+Check(AppUsageRanking.TopFive("Timestamp;App Name;Bytes Sent;Bytes Received\n2026-10-27T04:40:00+08:00;chrome.exe;1,5;20", boot, checkedAt).Count == 0,
+    "decimal byte counts are not interpreted as integer thousands");
+Check(AppUsageRanking.TopFive("Timestamp;App Name;Bytes Sent;Bytes Received\n2026-10-27T04:40:00+08:00;chrome.exe;1,500;20", boot, checkedAt).Single().TotalBytes == 1520,
+    "valid grouped byte counts retained");
 Check(new AppSettings().StartWithWindows,
     "new installation defaults startup enabled for shared Startup shortcut");
 Check(new AppSettings { StartWithWindows = false }.Copy().StartWithWindows == false,
