@@ -24,6 +24,7 @@ internal sealed class MonitorForm : Form
     private bool _hiddenForFullscreen;
     private readonly NetworkMonitor _network = new();
     private readonly System.Windows.Forms.Timer _trafficTimer = new() { Interval = 1000 };
+    private readonly System.Windows.Forms.Timer _usageTimer = new() { Interval = 60_000 };
     private readonly System.Windows.Forms.Timer _probeTimer = new();
     private readonly System.Windows.Forms.Timer _hoverTimer = new() { Interval = 400 };
     private readonly NotifyIcon _tray;
@@ -115,6 +116,7 @@ internal sealed class MonitorForm : Form
             }
         };
         _trafficTimer.Tick += (_, _) => SampleTraffic();
+        _usageTimer.Tick += (_, _) => _ = UpdateAppUsageAsync();
         _probeTimer.Tick += async (_, _) => await ProbeTargets();
         _probeTimer.Interval = Math.Clamp(_data.Settings.ProbeIntervalSeconds, 3, 120) * 1000;
         _fullscreenTimer.Tick += (_, _) => RefreshFullscreenState();
@@ -131,6 +133,7 @@ internal sealed class MonitorForm : Form
         Shown += async (_, _) =>
         {
             RestoreGeometry(); _trafficTimer.Start(); _probeTimer.Start();
+            _usageTimer.Start(); _ = UpdateAppUsageAsync();
             _fullscreenTimer.Start(); _overlayGuardTimer.Start();
             PromoteOptionalOverlay();
             if (_data.Settings.ShowFavicons) _ = ReloadFaviconsAsync();
@@ -491,7 +494,13 @@ internal sealed class MonitorForm : Form
         _menu.Items.Add("Support development · PayPal QR", null,
             (_, _) => ShowDonationSplash(force: true));
         _menu.Items.Add("Open connection table", null, (_, _) => ShowConnections());
-        _menu.Items.Add("Import app network history (CSV)", null, (_, _) =>
+        _menu.Items.Add("Set up automatic app usage", null, (_, _) =>
+        {
+            if (TopAppsUsageService.ConfigureReader(this))
+                _ = UpdateAppUsageAsync(force: true);
+        });
+        _menu.Items.Add("Refresh app usage now", null, (_, _) => _ = UpdateAppUsageAsync(force: true));
+        _menu.Items.Add("Link app network history (CSV fallback)", null, (_, _) =>
         {
             if (TopAppsUsageService.ImportCsv(this))
                 _ = UpdateAppUsageAsync(force: true);
@@ -1124,6 +1133,7 @@ internal sealed class MonitorForm : Form
         _stop.Cancel();
         ++_faviconGeneration;
         _faviconLoad?.Cancel();
+        _usageTimer.Stop(); _usageTimer.Dispose();
         _trafficTimer.Stop(); _probeTimer.Stop(); _hoverTimer.Stop(); _fullscreenTimer.Stop(); _glancePreviewTimer.Stop(); _overlayGuardTimer.Stop();
         if (_settingsForm is { IsDisposed: false }) _settingsForm.Close();
         if (_donationSplash is { IsDisposed: false }) _donationSplash.Close();

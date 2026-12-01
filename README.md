@@ -31,13 +31,20 @@ The previously published portable v0.3.0 preview remains available separately. D
 
 The at-a-glance hover includes the **five applications that have consumed the most recorded network bytes since Windows last started**, rather than currently connected processes. Each row shows its app name, executable icon when Windows can resolve one (otherwise a generic icon), and **total data = uploaded + downloaded bytes**. Apps that have exited remain eligible. It shows fewer than five if Windows has fewer recorded applications.
 
+### Automatic app usage setup (development preview)
+
+- Right-click the tray, choose **App usage source information** for the official reader, then **Set up automatic app usage** and select your trusted local `NetworkUsageView.exe` once. The app remembers the location and refreshes at startup and approximately every four minutes while running, even when the hover is closed.
+- Existing side-by-side or local app-data readers remain supported. If the reader fails or is missing, **Link app network history (CSV fallback)** remembers a local export and rereads it automatically as the file is updated. Existing imported snapshots remain a final fallback. A linked export is not itself a live collector.
+- CSV, semicolon and TSV schemas are recognized automatically with reordered columns, recognized header aliases and explicit record-ID deduplication. Unsupported units or ambiguous fields are not guessed. Snapshots are recomputed, never cumulatively added.
+- No reader is bundled, downloaded or elevated by BlazeNetMonitor; locked Windows SRUM data may still require permission. Automatic reading is historical and not live per-process capture.
+
 ### Historical source and limitations
 
 - Uses **Windows SRUM Network Data Usage** records, which record data usage per application in approximately hourly buckets. The latest interval may not be published yet. The first partial hourly interval that overlaps system startup is excluded to avoid including preboot traffic. The view is therefore **complete recorded hours since restart**, not precise live data or guaranteed whole-boot accounting.
 - Windows provides no simple, reliable, unprivileged, built-in .NET API for historical per-app usage. **No third-party binary is bundled or downloaded automatically.**
 - If the operator already has the separately distributed NirSoft `NetworkUsageView.exe`, place the unmodified file beside `BlazeNetMonitor.exe` or in `%LOCALAPPDATA%\\BlazeSystems\\BlazeNetMonitor\\`; BlazeNetMonitor can request a local CSV export through its documented command-line interface. The reader may need administrator permissions to access locked SRUM data. NirSoft source: https://www.nirsoft.net/utils/network_usage_view.html
-- Alternatively, export the **Network Data Usage** table from a local SRUM reader to CSV (columns **Timestamp, App Name, Bytes Sent, Bytes Received**) and use **right-click tray → Import app network history (CSV)**. CSV input is local-only, file-size-bounded, and parsed without network requests.
-- When access is missing, the hover shows **Import Windows usage CSV from tray menu**, not fabricated totals, active sockets, per-adapter traffic, or unrelated disk statistics.
+- Alternatively, export the **Network Data Usage** table from a local SRUM reader to CSV (columns **Timestamp, App Name, Bytes Sent, Bytes Received**) and use **right-click tray → Link app network history (CSV fallback)**. CSV input is local-only, file-size-bounded, and parsed without network requests.
+- When access is missing, the hover shows a setup or permission status, not fabricated totals, active sockets, per-adapter traffic, or unrelated disk statistics.
 - Hover refresh is asynchronous and cached; history access never blocks the monitoring widget. Executable icons are read from local program paths and Windows App Paths when available, without icon web queries.
 - **No exact live per-app data** is promised; a fully automatic and exact counter from reboot requires an additional privileged measurement service or reliable SRUM access, subject to separate design and field validation.
 
