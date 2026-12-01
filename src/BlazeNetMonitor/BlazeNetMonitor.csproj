@@ -13,5 +13,8 @@
     <SelfContained>true</SelfContained>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
-  <ItemGroup><ProjectReference Include="../BlazeNetMonitor.Core/BlazeNetMonitor.Core.csproj" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../BlazeNetMonitor.Core/BlazeNetMonitor.Core.csproj" />
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.2.6" />
+  </ItemGroup>
 </Project>

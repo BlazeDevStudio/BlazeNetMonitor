@@ -14,6 +14,7 @@ namespace BlazeNetMonitor;
 /// </summary>
 internal sealed class TopAppsUsageService : IDisposable
 {
+    private readonly NativeUsageCollector _native = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
     private DateTimeOffset _lastRefresh = DateTimeOffset.MinValue;
     private readonly CancellationTokenSource _stop = new();
@@ -96,6 +97,15 @@ internal sealed class TopAppsUsageService : IDisposable
 
     public async Task RefreshAsync(bool force = false)
     {
+        if (_stop.IsCancellationRequested) return;
+        if (_native.IsElevated)
+        {
+            // Do not launch a user-selected external executable with elevation.
+            // Native session counts and historical SRUM must never be added together.
+            Leaders = _native.Leaders;
+            Status = _native.Status;
+            return;
+        }
         if (!force && DateTimeOffset.UtcNow - _lastRefresh < TimeSpan.FromMinutes(4))
             return;
         if (_stop.IsCancellationRequested) return;
@@ -138,7 +148,7 @@ internal sealed class TopAppsUsageService : IDisposable
             if (csv is null)
             {
                 Status = toolPath is null
-                    ? "Set up automatic app usage from tray menu"
+                    ? "Native: admin access; or set up reader"
                     : "Windows usage unavailable (reader or permissions)";
                 Leaders = [];
                 return;
@@ -240,5 +250,6 @@ internal sealed class TopAppsUsageService : IDisposable
         // An in-flight refresh may still release the semaphore after closing.
         // Do not dispose synchronization objects while asynchronous work owns them.
         _stop.Cancel();
+        _native.Dispose();
     }
 }

@@ -31,6 +31,12 @@ The previously published portable v0.3.0 preview remains available separately. D
 
 The at-a-glance hover includes the **five applications that have consumed the most recorded network bytes since Windows last started**, rather than currently connected processes. Each row shows its app name, executable icon when Windows can resolve one (otherwise a generic icon), and **total data = uploaded + downloaded bytes**. Apps that have exited remain eligible. It shows fewer than five if Windows has fewer recorded applications.
 
+### Native Windows collection (experimental)
+
+When the app is already running as administrator, it attempts to collect native Windows TCP/UDP IPv4/IPv6 network events using ETW and the pinned Microsoft TraceEvent library. No CSV, separate reader, auto-elevation, packet payload logging, or driver installation is needed for this mode. Ordinary launches retain the existing historical SRUM reader/CSV fallback. External readers are never launched by the elevated application.
+
+Native counts are **observed this app session**, not exact totals since reboot. Closed apps remain in session totals; executable basenames group identical names. Unknown process identities, dropped ETW events, unsupported traffic and activity outside the session are not counted. No native persistence yet. The hover labels the actual source; the two sources are never summed. Windows CI builds and tests the aggregation code; elevated desktop ETW acceptance and packaging of native runtime dependencies remain required before release.
+
 ### Automatic app usage setup (development preview)
 
 - Right-click the tray, choose **App usage source information** for the official reader, then **Set up automatic app usage** and select your trusted local `NetworkUsageView.exe` once. The app remembers the location and refreshes at startup and approximately every four minutes while running, even when the hover is closed.

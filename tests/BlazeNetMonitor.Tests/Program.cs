@@ -300,6 +300,19 @@ Check(AppUsageRanking.TopFive("Timestamp;App Name;Bytes Sent;Bytes Received\n202
     "decimal byte counts are not interpreted as integer thousands");
 Check(AppUsageRanking.TopFive("Timestamp;App Name;Bytes Sent;Bytes Received\n2026-10-27T04:40:00+08:00;chrome.exe;1,500;20", boot, checkedAt).Single().TotalBytes == 1520,
     "valid grouped byte counts retained");
+var observed = new ObservedAppUsage(boot);
+observed.Add(@"C:\\Apps\\Chrome.EXE", 100, 25);
+observed.Add("chrome.exe", 25, 50);
+observed.Add("Firefox.exe", 2, 3);
+observed.Add("", 999, 999);
+observed.Add("bad.exe", -1, 10);
+Check(observed.TopFive().Length == 2 && observed.TopFive()[0].TotalBytes == 200,
+    "native observed usage aggregates executable names case-insensitively and ignores unknown identities");
+observed.Add("chrome.exe", long.MaxValue, 1);
+Check(observed.TopFive()[0].TotalBytes == long.MaxValue, "native observed usage saturates without overflow");
+Parallel.For(0, 1000, _ => observed.Add("parallel.exe", 1, 2));
+Check(observed.Snapshot().Single(x => x.AppName == "parallel").TotalBytes == 3000,
+    "native event aggregation is thread-safe");
 Check(new AppSettings().StartWithWindows,
     "new installation defaults startup enabled for shared Startup shortcut");
 Check(new AppSettings { StartWithWindows = false }.Copy().StartWithWindows == false,
