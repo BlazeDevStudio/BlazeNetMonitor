@@ -83,7 +83,19 @@ public static class AppUsageRanking
 
     private static bool ReadPositiveLong(string s, out long value)
     {
-        var clean = s.Trim().Replace(",", "").Replace(" ", "");
+        value = 0;
+        var clean = s.Trim();
+        // Only accept plain integers or correctly grouped thousands. Decimal
+        // separators must never silently turn a fractional value into bytes.
+        char separator = clean.Contains(',') ? ',' : ' ';
+        if (clean.Contains(separator))
+        {
+            var groups = clean.Split(separator);
+            if (groups[0].Length is < 1 or > 3 ||
+                groups.Skip(1).Any(g => g.Length != 3) ||
+                groups.Any(g => !g.All(c => c is >= '0' and <= '9'))) return false;
+            clean = string.Concat(groups);
+        }
         return long.TryParse(clean, NumberStyles.None, CultureInfo.InvariantCulture, out value) &&
             value >= 0;
     }
