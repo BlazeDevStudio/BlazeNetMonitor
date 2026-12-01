@@ -195,7 +195,7 @@ internal sealed class InfoForm : Form
         g.DrawString(_month, small, muted, new RectangleF(14, 207, Width - 27, 16), fmt);
 
         g.DrawLine(border, 12, 231, Width - 12, 231);
-        g.DrawString("TOP APPS · SINCE RESTART", title, text,
+        g.DrawString("TOP APPS · RECORDED USAGE", title, text,
             new RectangleF(15, 239, Width - 30, 20), fmt);
         if (_topApps.Count == 0)
         {
@@ -219,7 +219,7 @@ internal sealed class InfoForm : Form
             g.DrawString(MonitorMath.Bytes(app.TotalBytes), regular, text,
                 new RectangleF(237, y - 1, 102, 22), numberAlign);
         }
-        g.DrawString("Recorded hours only · newest usage may be delayed",
+        g.DrawString(_topStatus,
             small, muted, new RectangleF(15, 395, Width - 28, 13), fmt);
     }
 }

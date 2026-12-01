@@ -25,14 +25,10 @@ public static class AppUsageRanking
         string csv, DateTimeOffset bootUtc, DateTimeOffset nowUtc)
     {
         if (string.IsNullOrWhiteSpace(csv) || csv.Length > 12_000_000) return [];
-        var lines = csv.Replace("\r\n", "\n").Split('\n');
-        if (lines.Length < 2) return [];
-        var cols = ParseCsvRow(lines[0].TrimStart('\uFEFF'));
-        int time = IndexOf(cols, "Timestamp");
-        int app = IndexOf(cols, "App Name", "AppName");
-        int sent = IndexOf(cols, "Bytes Sent", "BytesSent");
-        int received = IndexOf(cols, "Bytes Received", "BytesReceived");
-        if (time < 0 || app < 0 || sent < 0 || received < 0) return [];
+        var lines = csv.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        if (!TrySchema(lines, out var schema)) return [];
+        var (header, separator, time, app, sent, received, id, width) = schema;
+        var recordIds = new HashSet<string>(StringComparer.Ordinal);
 
         // All partial activity in the hour containing the reboot is excluded.
         // SRUM emits delayed hourly aggregate records; do not claim live totals.
@@ -41,11 +37,11 @@ public static class AppUsageRanking
         var totals = new Dictionary<string, (string path, long up, long down)>(
             StringComparer.OrdinalIgnoreCase);
         int maxCol = new[] { time, app, sent, received }.Max();
-        foreach (var line in lines.Skip(1).Take(100_000))
+        foreach (var line in lines.Skip(header + 1).Take(100_000))
         {
             if (line.Length == 0 || line.Length > 4096) continue;
-            var fields = ParseCsvRow(line);
-            if (fields.Count <= maxCol) continue;
+            var fields = ParseCsvRow(line, separator);
+            if (fields.Count != width || fields.Count <= maxCol) continue;
             if (!DateTimeOffset.TryParse(fields[time], CultureInfo.CurrentCulture,
                     DateTimeStyles.AssumeLocal, out var when) &&
                 !DateTimeOffset.TryParse(fields[time], CultureInfo.InvariantCulture,
@@ -61,6 +57,10 @@ public static class AppUsageRanking
                 ? Path.GetFileNameWithoutExtension(path)
                 : value;
             if (string.IsNullOrWhiteSpace(name) || name.Length > 160) continue;
+            // Only an explicit record ID is safe to deduplicate: two distinct
+            // users/adapters may legitimately report identical byte counts.
+            if (id >= 0 && !string.IsNullOrWhiteSpace(fields[id]) &&
+                !recordIds.Add(fields[id].Trim())) continue;
             var key = value.ToLowerInvariant();
             totals.TryGetValue(key, out var previous);
             totals[key] = (path,
@@ -83,20 +83,67 @@ public static class AppUsageRanking
 
     private static bool ReadPositiveLong(string s, out long value)
     {
-        var clean = s.Trim().Replace(",", "").Replace(" ", "");
+        value = 0;
+        var clean = s.Trim();
+        // Only accept plain integers or correctly grouped thousands. Decimal
+        // separators must never silently turn a fractional value into bytes.
+        char separator = clean.Contains(',') ? ',' : ' ';
+        if (clean.Contains(separator))
+        {
+            var groups = clean.Split(separator);
+            if (groups[0].Length is < 1 or > 3 ||
+                groups.Skip(1).Any(g => g.Length != 3) ||
+                groups.Any(g => !g.All(c => c is >= '0' and <= '9'))) return false;
+            clean = string.Concat(groups);
+        }
         return long.TryParse(clean, NumberStyles.None, CultureInfo.InvariantCulture, out value) &&
             value >= 0;
     }
 
+    public static bool HasSupportedSchema(string csv) =>
+        !string.IsNullOrWhiteSpace(csv) && csv.Length <= 12_000_000 &&
+        TrySchema(csv.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'), out _);
+
+    private static string Normalize(string value) =>
+        new string(value.Trim().TrimStart('\uFEFF').Where(char.IsLetterOrDigit)
+            .Select(char.ToLowerInvariant).ToArray());
+
     private static int IndexOf(IReadOnlyList<string> columns, params string[] names)
     {
+        int index = -1;
         for (int i = 0; i < columns.Count; i++)
-            if (names.Any(n => string.Equals(columns[i].Trim(), n,
-                    StringComparison.OrdinalIgnoreCase))) return i;
-        return -1;
+            if (names.Contains(Normalize(columns[i]), StringComparer.Ordinal))
+            {
+                if (index >= 0) return -2;
+                index = i;
+            }
+        return index;
     }
 
-    private static List<string> ParseCsvRow(string row)
+    private static bool TrySchema(string[] lines,
+        out (int Header, char Separator, int Time, int App, int Sent, int Received, int Id, int Width) schema)
+    {
+        schema = default;
+        for (int h = 0; h < Math.Min(lines.Length, 16); h++)
+        {
+            if (lines[h].Length > 4096) continue;
+            foreach (char separator in new[] { ',', ';', '\t' })
+            {
+                var cols = ParseCsvRow(lines[h].TrimStart('\uFEFF'), separator);
+                int time = IndexOf(cols, "timestamp", "datetime", "recordtime");
+                int app = IndexOf(cols, "appname", "applicationname", "applicationpath", "executablepath");
+                int sent = IndexOf(cols, "bytessent", "sentbytes", "uploadbytes");
+                int received = IndexOf(cols, "bytesreceived", "receivedbytes", "bytesrecvd", "downloadbytes");
+                int id = IndexOf(cols, "recordid", "autoincid");
+                if (time < 0 || app < 0 || sent < 0 || received < 0 || id == -2) continue;
+                schema = (h, separator, time, app, sent, received, id, cols.Count);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<string> ParseCsvRow(string row, char separator)
     {
         var fields = new List<string>();
         var buffer = new StringBuilder();
@@ -112,12 +159,13 @@ public static class AppUsageRanking
                 }
                 else quote = !quote;
             }
-            else if (c == ',' && !quote)
+            else if (c == separator && !quote)
             {
                 fields.Add(buffer.ToString()); buffer.Clear();
             }
             else buffer.Append(c);
         }
+        if (quote) return [];
         fields.Add(buffer.ToString());
         return fields;
     }
